@@ -1,4 +1,4 @@
-use crate::transform::Transform;
+use crate::math::transform::Transform;
 use glam::{Mat4, Quat, Vec3};
 
 #[derive(Debug, Clone, Copy)]

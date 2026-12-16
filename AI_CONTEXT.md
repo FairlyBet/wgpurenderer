@@ -1,54 +1,55 @@
 # AI Context: WGPURenderer
 
-This file provides context and instructions for AI models working on the `wgpurenderer` project.
+Instructions for models working on this project.
 
-## Core Mandates
+## Read this first
 
-1. **Strict Performance Focus**: The engine is intended for high-performance rendering. Avoid cloning large buffers or making redundant API calls.
-2. **Explicit Resource Ownership**: Use Rust's ownership model to manage GPU resources. Follow existing patterns of caching `ShaderModule` and `BindGroupLayout`.
-3. **Adhere to Internal Abstractions**:
-    - Use `Immediate` system for per-draw-call small data updates.
-    - Use `SsboPool` for larger storage buffer objects that change less frequently.
-    - Use `RenderPass` for grouping draw calls.
-4. **Backend Target**: Prioritize Vulkan features while maintaining WGPU compatibility.
+**Start with [docs/README.md](docs/README.md).** The architecture lives there,
+one document per layer. This file holds working rules only, not architecture.
 
-## Coding Style & Patterns
+Key documents:
+- [docs/00-overview.md](docs/00-overview.md) — core idea and principles;
+- [docs/04-shader.md](docs/04-shader.md) — how a shader and its input are declared;
+- [docs/90-decisions.md](docs/90-decisions.md) — what has been decided, and why;
+- [docs/91-wgpu30-notes.md](docs/91-wgpu30-notes.md) — wgpu 30 pitfalls.
 
-- **Line Endings**: Always use LF (Unix-style) line endings. This is enforced by `.gitattributes` and `rustfmt.toml`.
-- **Error Handling**: Use `Option` and `Result` where appropriate. Internal panics (`utils::cold_panic`) are only for unrecoverable logic errors.
-- **Macros**: Use `wgpurenderer_macros::immediate!` to define data structures that match shader storage layouts.
-- **Math**: Use `glam` types (`Mat4`, `Vec2`, `Vec3`, `Quat`) for all linear algebra.
-- **Data Layouts**: Ensure all structs intended for GPU upload are `#[repr(C)]` and implement `bytemuck::Pod` / `bytemuck::Zeroable`.
+## Current state
 
-## Common Tasks & Snippets
+The project is in the design stage. The code under `wgpurenderer/src` is the
+previous, CPU-driven iteration and is being replaced. **Do not extend or fix
+it.** What gets carried over and what gets deleted is listed in
+[docs/92-migration.md](docs/92-migration.md).
 
-### Defining Immediate Data
+## Rules
 
-```rust
-use wgpurenderer_macros::immediate;
+1. **Decisions in `90-decisions.md` are not revisited mid-task.** If you think
+   one is wrong, say so explicitly and propose a new journal entry — do not
+   quietly work around it in code.
 
-#[immediate]
-struct MyShaderData {
-    model_matrix: glam::Mat4,
-    color: glam::Vec4,
-}
-```
+2. **Do not probe device capabilities at runtime.** Bindless is a hard
+   precondition, checked once when the device is created. There must be no
+   `if supports(...)` branches in the code.
 
-### Creating a Draw Call
+3. **Verify wgpu facts against the sources, not from memory.** Versions move
+   fast and search results lag behind. Local sources:
+   `~/.cargo/registry/src/*/wgpu-types-30.0.1/`, `.../naga-28.0.0/`.
+   Everything already verified is recorded in `91-wgpu30-notes.md`.
 
-1. Define `Material`.
-2. Create `Geometry` (vertex/index buffers).
-3. Allocate `Immediate` space if needed.
-4. Construct `DrawCall`.
+4. **No per-draw state changes.** No `set_bind_group`, no `set_vertex_buffer`
+   between draws. What differs between objects is data in buffers.
 
-## Documentation & Comments
+5. **Inside the core, performance outweighs convenience.** Avoid cloning
+   buffers and redundant API calls. `Rc<RefCell<..>>` on a hot path is a
+   reason to reconsider the design.
 
-- Maintain internal documentation for all `pub` items in `lib.rs`.
-- Use "TODO" comments for planned refactorings (e.g., pipeline caching, buffer management).
+## Style
 
-## Project Roadmap
-
-- [ ] Implement robust `RenderPipeline` caching in `Renderer`.
-- [ ] Complete `SsboPool` memory management (freeing buffers).
-- [ ] Add support for depth-testing and stencil operations.
-- [ ] Integrate a scene graph for complex transformations.
+- **Line endings**: LF only. Enforced by `.gitattributes` and `rustfmt.toml`.
+- **Errors**: `Option` and `Result`. `cold_panic` is for unrecoverable logic
+  errors only.
+- **Math**: `glam`. For GPU structs use `Vec3A` and `Mat4` — `Vec3` and `Mat3`
+  have layouts that do not match WGSL (see `04-shader.md`).
+- **GPU structs**: `#[repr(C)]` plus `#[derive(GpuStruct)]`.
+- **Documentation**: document public items. If a change touches the
+  architecture, update the matching file under `docs/`; record any significant
+  decision in `90-decisions.md`.
